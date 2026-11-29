@@ -1,0 +1,177 @@
+local ITEM = "|cffffffff|Hitem:2589::::::::60:::::::::|h[Linen Cloth]|h|r"
+local CLOTH = "|cffffffff|Hitem:14047::::::::60:::::::::|h[Runecloth]|h|r"
+local SAY, LOOT, MONEY, SYSTEM, GUILD = 2, 3, 4, 1, 6
+local DROP = "|HlootHistory:9|h[Loot]|h: "
+
+local function NewState(settings)
+	Load(settings and {settings = settings} or nil)
+	return Addon().Combo:NewState()
+end
+
+Test("a line seen once is shown as it is", function()
+	local state = NewState()
+	local kind, slot = state:Observe("hi", SAY, 100)
+	Is(kind, "first")
+	state:Keep(slot, "a")
+	Is(slot.ref, "a")
+end)
+
+Test("a repeat within the window replaces the older copy with a count", function()
+	local state = NewState()
+	local _, slot = state:Observe("hi", SAY, 100)
+	state:Keep(slot, "a")
+	local kind, again = state:Observe("hi", SAY, 110)
+	Is(kind, "repeat")
+	Is(again.ref, "a")
+	Is(again.count, 2)
+	Is(Addon().Combo:Counter(2), " |cff9d9d9d(x2)|r")
+end)
+
+Test("the repeat window counts from the latest copy", function()
+	local state = NewState()
+	local _, slot = state:Observe("hi", SAY, 100)
+	state:Keep(slot, "a")
+	Is((state:Observe("hi", SAY, 125)), "repeat")
+	state:Keep(slot, "b")
+	Is((state:Observe("hi", SAY, 150)), "repeat")
+	state:Keep(slot, "c")
+	Is((state:Observe("hi", SAY, 181)), "first")
+end)
+
+Test("the same text in another chat type is not a repeat", function()
+	local state = NewState()
+	local _, slot = state:Observe("hi", SAY, 100)
+	state:Keep(slot, "a")
+	Is((state:Observe("hi", GUILD, 101)), "first")
+end)
+
+Test("the line id in a player link does not stop a repeat", function()
+	local state = NewState()
+	local _, slot = state:Observe("|Hplayer:Bob:101:SAY|h[Bob]|h says: hi", SAY, 100)
+	state:Keep(slot, "a")
+	Is((state:Observe("|Hplayer:Bob:102:SAY|h[Bob]|h says: hi", SAY, 101)), "repeat")
+end)
+
+Test("a line that was hidden has nothing to replace", function()
+	local state = NewState()
+	local _, slot = state:Observe("hi", SAY, 100)
+	state:Keep(slot, nil)
+	Is((state:Observe("hi", SAY, 101)), "first")
+end)
+
+Test("with Combine repeated lines off a repeat is shown again", function()
+	local state = NewState({comboLines = false})
+	local _, slot = state:Observe("hi", SAY, 100)
+	Is(slot, nil)
+	Is(state:Observe("hi", SAY, 101), nil)
+end)
+
+Test("the repeat window stays between 5 and 300 seconds", function()
+	Load()
+	local combo = Addon().Combo
+	Is(combo:GetWindow(), 30)
+	Addon().config.comboWindow = 1
+	Is(combo:GetWindow(), 5)
+	Addon().config.comboWindow = 1000
+	Is(combo:GetWindow(), 300)
+end)
+
+Test("loot of the same item adds up", function()
+	local state = NewState()
+	local _, slot = state:Observe("You receive loot: " .. ITEM .. ".", LOOT, 100)
+	state:Keep(slot, "a")
+	local kind, sum = state:Observe("You receive loot: " .. ITEM .. "x2.", LOOT, 105)
+	Is(kind, "sum")
+	Is(sum.ref, "a")
+	Is(sum.text, "You receive loot: " .. ITEM .. "x3.")
+end)
+
+Test("loot of different items does not add up", function()
+	local state = NewState()
+	local _, slot = state:Observe("You receive loot: " .. ITEM .. ".", LOOT, 100)
+	state:Keep(slot, "a")
+	Is((state:Observe("You receive loot: " .. CLOTH .. ".", LOOT, 101)), "first")
+end)
+
+Test("money shares add up in the client's words", function()
+	local state = NewState()
+	local _, slot = state:Observe("Your share of the loot is 2 Silver, 54 Copper.", MONEY, 100)
+	state:Keep(slot, "a")
+	local kind, sum = state:Observe("Your share of the loot is 2 Silver, 54 Copper.", MONEY, 101)
+	Is(kind, "sum")
+	Is(sum.text, "Your share of the loot is 5 Silver, 8 Copper.")
+end)
+
+Test("a skill line keeps the newest rank", function()
+	local state = NewState()
+	local _, slot = state:Observe("Your skill in Mining has increased to 101.", SYSTEM, 100)
+	state:Keep(slot, "a")
+	local kind, sum = state:Observe("Your skill in Mining has increased to 102.", SYSTEM, 101)
+	Is(kind, "sum")
+	Is(sum.text, "Your skill in Mining has increased to 102.")
+end)
+
+Test("with Add up repeated gains off the same gain line is a plain repeat", function()
+	local state = NewState({comboGains = false})
+	local _, slot = state:Observe("You gain 100 experience.", SYSTEM, 100)
+	state:Keep(slot, "a")
+	Is((state:Observe("You gain 100 experience.", SYSTEM, 101)), "repeat")
+	Is((state:Observe("You gain 50 experience.", SYSTEM, 102)), "first")
+end)
+
+Test("a loot roll keeps together, a roll replaces the choice and the won line the roll", function()
+	Player("Gnorbert Sprocket", "WARRIOR")
+	local state = NewState()
+	local roll = DROP .. "Need Roll - 87 for " .. ITEM .. " by Gnorbert Sprocket"
+
+	local kind, group = state:Observe(DROP .. ITEM, LOOT, 100)
+	Is(kind, "group")
+	state:Keep(group, "header")
+
+	local _, _, old = state:Observe(DROP .. "Gnorbert Sprocket has selected Need for: " .. ITEM, LOOT, 101)
+	Is(old, nil)
+	state:Keep(group, "choice")
+	Eq(group.members, {"header", "choice"})
+
+	_, _, old = state:Observe(roll, LOOT, 102)
+	Is(old, "choice")
+	Eq(group.members, {"header"})
+	state:Keep(group, "roll")
+
+	local winner
+	_, _, old, winner = state:Observe(DROP .. "Gnorbert Sprocket won: " .. ITEM, LOOT, 103)
+	Is(old, "roll")
+	Is(winner, roll)
+	state:Keep(group, "won")
+	Eq(group.members, {"header", "won"})
+
+	Is((state:Observe("Gnorbert Sprocket receives loot: " .. ITEM .. ".", LOOT, 104)), "group")
+	Is(group.closed, true)
+	Is(state:Observe(DROP .. "Gnorbert Sprocket has selected Greed for: " .. ITEM, LOOT, 105), nil)
+end)
+
+Test("your own roll replaces your own choice", function()
+	local state = NewState()
+	local _, group = state:Observe(DROP .. "You have selected Need for: " .. ITEM, LOOT, 100)
+	state:Keep(group, "choice")
+	local _, _, old = state:Observe(DROP .. "Need Roll - 87 for " .. ITEM .. " by Bully Bully", LOOT, 101)
+	Is(old, "choice")
+end)
+
+Test("a roll by someone who shares your first name does not replace your own choice", function()
+	local state = NewState()
+	local _, group = state:Observe(DROP .. "You have selected Need for: " .. ITEM, LOOT, 100)
+	state:Keep(group, "choice")
+	local _, _, old = state:Observe(DROP .. "Need Roll - 87 for " .. ITEM .. " by Bully", LOOT, 101)
+	Is(old, nil)
+	Eq(group.members, {"choice"})
+end)
+
+Test("with Keep loot rolls together off roll lines follow the repeat rules", function()
+	local state = NewState({lootGroups = false})
+	local line = DROP .. "Gnorbert Sprocket has selected Need for: " .. ITEM
+	local kind, slot = state:Observe(line, LOOT, 100)
+	Is(kind, "first")
+	state:Keep(slot, "a")
+	Is((state:Observe(line, LOOT, 101)), "repeat")
+end)

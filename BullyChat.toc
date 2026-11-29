@@ -1,0 +1,30 @@
+## Interface: 16001
+## Title: BullyChat
+## Notes: Multi-window chat that mirrors Blizzard's chat frames with the native look.
+## Version: 0.1.0
+## Category: Bully
+## SavedVariables: BullyChatDB
+## SavedVariablesPerCharacter: BullyChatCharDB, BullyChatHistoryDB
+## IconTexture: Interface\AddOns\BullyChat\Textures\Logo.png
+## AddonCompartmentFunc: BullyChat_OnAddonCompartmentClick
+## X-Curse-Project-ID: 1840695
+
+Core.lua
+Source.lua
+ChannelNames.lua
+Links.lua
+LootRolls.lua
+Transform.lua
+Combo.lua
+History.lua
+Display.lua
+Motion.lua
+Borders.lua
+BorderPicker.lua
+Tabs.lua
+IconPicker.lua
+Window.lua
+Layout.lua
+EditBox.lua
+Options.lua
+Debug.lua

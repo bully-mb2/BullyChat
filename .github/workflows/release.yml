@@ -1,0 +1,148 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - BullyChat.toc
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.tag.outputs.release }}
+      version: ${{ steps.version.outputs.version }}
+      curseforge: ${{ steps.curseforge.outputs.curseforge }}
+    steps:
+      - name: Check out the pushed commit
+        uses: actions/checkout@v7
+
+      - name: Read the version from the TOC
+        id: version
+        run: |
+          version="$(sed -n 's/^## Version:[[:space:]]*//p' BullyChat.toc | tr -d '\r' | head -n 1)"
+          if [ -z "$version" ]; then
+            echo "::error file=BullyChat.toc::BullyChat.toc has no ## Version line"
+            exit 1
+          fi
+
+          if ! git check-ref-format "refs/tags/v$version"; then
+            echo "::error file=BullyChat.toc::'v$version' is not a valid tag name, check ## Version"
+            exit 1
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check for a version bump
+        id: tag
+        env:
+          TAG: v${{ steps.version.outputs.version }}
+        run: |
+          set +e
+          git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null
+          status=$?
+          set -e
+
+          case "$status" in
+            0)
+              echo "::notice file=BullyChat.toc::$TAG is already released, bump ## Version to release again"
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              ;;
+            2)
+              echo "release=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::Could not read the tags on origin (git ls-remote exited with $status)"
+              exit 1
+              ;;
+          esac
+
+      - name: Check for a CurseForge project
+        id: curseforge
+        run: |
+          if grep -q '^## X-Curse-Project-ID:[[:space:]]*[0-9]' BullyChat.toc; then
+            echo "curseforge=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice file=BullyChat.toc::BullyChat.toc has no ## X-Curse-Project-ID, so releases are not uploaded to CurseForge"
+            echo "curseforge=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      TAG: v${{ needs.check.outputs.version }}
+    steps:
+      - name: Check out the pushed commit
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install lupa
+        run: python -m pip install lupa==2.8
+
+      - name: Run checks
+        run: python -P tools/luacheck51.py . BullyChat.toc
+
+      - name: Zip the release
+        run: |
+          mkdir dist
+          git archive --format=zip --prefix=BullyChat/ --output="dist/BullyChat-$VERSION.zip" HEAD
+          python -P tools/check_release_zip.py "dist/BullyChat-$VERSION.zip" BullyChat.toc
+
+      - name: Create the tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "BullyChat $VERSION"
+          git push origin "refs/tags/$TAG"
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" "dist/BullyChat-$VERSION.zip" --title "BullyChat $VERSION" --generate-notes --verify-tag
+
+  curseforge:
+    needs: [check, release]
+    if: needs.check.outputs.curseforge == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      TAG: v${{ needs.check.outputs.version }}
+    steps:
+      - name: Check out the pushed commit
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Download the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "BullyChat-$VERSION.zip" --dir dist
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > dist/changelog.md
+
+      - name: Upload to CurseForge
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: python -P tools/upload_curseforge.py "dist/BullyChat-$VERSION.zip" BullyChat.toc dist/changelog.md
