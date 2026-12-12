@@ -1,5 +1,7 @@
 local addonName, ns = ...
 
+local issecretvalue = issecretvalue or function() return false end
+
 local Borders = {}
 ns.Borders = Borders
 
@@ -116,6 +118,22 @@ function Borders:SetOverlayAlpha(owner, kind, alpha)
 	end
 end
 
+local function SetupTextureCoordinates(overlay)
+	local width, height = overlay:GetSize()
+	if issecretvalue(width) or issecretvalue(height) then
+		overlay.bullyCoordsPending = true
+		return
+	end
+	overlay.bullyCoordsPending = nil
+	BackdropTemplateMixin.SetupTextureCoordinates(overlay)
+end
+
+local function RetryTextureCoordinates(overlay)
+	if overlay.bullyCoordsPending == true and overlay.backdropInfo then
+		overlay:SetupTextureCoordinates()
+	end
+end
+
 local function CreateOverlay(target)
 	local parent = target
 	if not target:IsObjectType("Frame") then
@@ -124,6 +142,8 @@ local function CreateOverlay(target)
 	local overlay = CreateFrame("Frame", nil, parent, "BackdropTemplate")
 	overlay:SetFrameLevel(parent:GetFrameLevel() + 3)
 	overlay:EnableMouse(false)
+	overlay.SetupTextureCoordinates = SetupTextureCoordinates
+	overlay:SetScript("OnShow", RetryTextureCoordinates)
 	overlay:Hide()
 	return overlay
 end
