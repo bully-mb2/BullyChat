@@ -27,12 +27,6 @@ local CHECKBOXES = {
 	{ "lootHidePasses", "Hide pass lines",
 		"Hide the lines saying a player passed on an item. \"Everyone passed\" still shows. Needs Loot roll icons. Applies to new lines.",
 		true, false },
-	{ "tabChatType", "Tabs set the chat type",
-		"Selecting a tab that shows a single kind of chat, such as Guild only, makes that the chat type of the input box. Classic chat style.",
-		true },
-	{ "imEnterRouting", "Enter opens the selected tab's input",
-		"In Instant Messenger chat style, pressing Enter opens the input box of the tab selected in BullyChat.",
-		true },
 	{ "lockWindows", "Lock all windows",
 		"Windows cannot be moved, resized, have tabs dragged out or be merged, and their resize grips are hidden. Tabs can still be selected. Also in every tab's right-click menu, and /bullychat lock or unlock. A single window can be locked from its tab menu.",
 		true, false },
@@ -163,6 +157,8 @@ function Options:AddTabControls(Settings, category)
 	end
 
 	ns.config.tabStyle = nil
+	ns.config.tabChatType = nil
+	ns.config.imEnterRouting = nil
 	local style = Settings.RegisterAddOnSetting(category, "BULLYCHAT_TABLABELS", "tabLabels", ns.config, number,
 		"Tab labels", Tabs.STYLE_BOTH)
 	if style then

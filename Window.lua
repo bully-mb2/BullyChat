@@ -438,25 +438,8 @@ local function NewPane(win)
 		end
 		local linkFrame = self.nativeFrame or self
 		EventRegistry:TriggerEvent("ChatFrame.OnHyperlinkClick", linkFrame, link, text, button)
-		local editBox = ns.EditBox
 		local debug = ns.Debug and ns.Debug:IsEnabled() and IsModifiedClick("CHATLINK") and ns.Debug or nil
 		local util = _G.ChatFrameUtil
-		local handled, reason = false, "EditBox.lua not loaded"
-		if editBox and editBox.LinkToChat then
-			local ok, result, why = pcall(editBox.LinkToChat, editBox, link, text, button)
-			if ok then
-				handled, reason = result, why
-			else
-				reason = "error: " .. tostring(result)
-			end
-		end
-		if debug then
-			local label = type(link) == "string" and not issecretvalue(link) and link:match("^[^:]*") or "?"
-			pcall(debug.Note, debug, "shift-click " .. label .. ": " .. tostring(reason), util and util.GetActiveWindow())
-		end
-		if handled then
-			return
-		end
 		SetItemRef(link, text, button, linkFrame)
 		if debug then
 			local active = util and util.GetActiveWindow()

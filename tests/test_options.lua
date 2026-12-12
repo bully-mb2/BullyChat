@@ -74,7 +74,7 @@ end)
 Test("the switches default on, except Hide pass lines and Lock all windows", function()
 	Load()
 	local config = Addon().config
-	for _, key in ipairs({"enabled", "timestamps", "shortChannels", "links", "hoverTips", "lootRollIcons", "tabChatType", "imEnterRouting", "comboLines", "comboGains", "lootGroups", "animations", "tabBadges", "typingBorder"}) do
+	for _, key in ipairs({"enabled", "timestamps", "shortChannels", "links", "hoverTips", "lootRollIcons", "comboLines", "comboGains", "lootGroups", "animations", "tabBadges", "typingBorder"}) do
 		Is(config[key], true, key)
 	end
 
@@ -94,6 +94,12 @@ end)
 Test("the old tabStyle setting is dropped", function()
 	Load({settings = {tabStyle = 1}})
 	Is(BullyChatDB.settings.tabStyle, nil)
+end)
+
+Test("the removed chat type and Enter routing settings are dropped", function()
+	Load({settings = {tabChatType = true, imEnterRouting = false}})
+	Is(BullyChatDB.settings.tabChatType, nil)
+	Is(BullyChatDB.settings.imEnterRouting, nil)
 end)
 
 Test("turning Enable BullyChat off or on says it applies after a reload", function()

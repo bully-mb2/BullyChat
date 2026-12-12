@@ -132,3 +132,18 @@ Test("shift-clicking a web link puts the address in the chat input", function()
 	Eq(Inserted(), {"https://x.org"})
 	Is(FrameNamed("BullyChatURLDialog"), nil)
 end)
+
+Test("shift-clicking a web link with no chat input open shows the copy dialog and leaves the chat closed", function()
+	Load()
+	IsShiftKeyDown = function()
+		return true
+	end
+	ChatFrameUtil.InsertLink = function()
+		return false
+	end
+	ChatFrameUtil.OpenChat = function()
+		error("BullyChat opened the chat")
+	end
+	Is(Addon().Links:HandleClick("bullychat:url:https://x.org"), true)
+	Is(FrameNamed("BullyChatURLDialog").url, "https://x.org")
+end)

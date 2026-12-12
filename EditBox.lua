@@ -9,10 +9,6 @@ local securecallfunction = securecallfunction or function(fn, ...) return fn(...
 local EditBox = {}
 ns.EditBox = EditBox
 
-local function Enabled(key)
-	return not (ns.config and ns.config[key] == false)
-end
-
 local function IsIM()
 	return GetCVar("chatStyle") == "im"
 end
@@ -90,8 +86,6 @@ local function IsRestricted(box)
 	return header ~= nil and issecretvalue(header:GetRight())
 end
 
-local pendingRestricted = false
-
 local function SyncOverlay(box, holder)
 	local borders = ns.Borders
 	local overlay = borders and borders.GetOverlay and borders:GetOverlay(holder, "input")
@@ -158,16 +152,36 @@ local function PadInsets(box)
 	if not holder or not managed[box] then
 		return
 	end
-	local pad = TextPadding()
 	local left, right, top, bottom = box:GetTextInsets()
-	if issecretvalue(left) or issecretvalue(right) then
+	if issecretvalue(left) or issecretvalue(right) or issecretvalue(top) or issecretvalue(bottom) then
 		return
 	end
-	if right > NATIVE_RIGHT_INSET then
+	if holder.padRight and right == holder.padRight then
+		left, right = left - holder.padLeft, holder.baseRight
+	elseif right > NATIVE_RIGHT_INSET then
 		return
 	end
+	local pad = TextPadding()
 	local column = math.max(0, SCROLL_COLUMN_FROM_RIGHT + INPUT_TEXT_GAP - right)
-	box:SetTextInsets(left + pad, right + column + pad, top, bottom)
+	holder.padLeft = pad
+	holder.baseRight = right
+	holder.padRight = right + column + pad
+	box:SetTextInsets(left + pad, holder.padRight, top, bottom)
+end
+
+local function UnpadInsets(box, holder)
+	local padLeft, padRight, baseRight = holder.padLeft, holder.padRight, holder.baseRight
+	holder.padLeft, holder.padRight, holder.baseRight = nil, nil, nil
+	if not padRight then
+		return
+	end
+	local left, right, top, bottom = box:GetTextInsets()
+	if issecretvalue(left) or issecretvalue(right) or issecretvalue(top) or issecretvalue(bottom) then
+		return
+	end
+	if right == padRight then
+		box:SetTextInsets(left - padLeft, baseRight, top, bottom)
+	end
 end
 
 local function SetBoxHeight(box, height, headerX)
@@ -231,13 +245,8 @@ local function ApplyBoxText(box, holder)
 	end
 	local pad = TextPadding()
 	SetBoxHeight(box, tonumber(Setting("inputHeight")) or NATIVE_HEIGHT, NATIVE_HEADER_X + pad)
-	if holder.appliedPad ~= pad then
-		if IsRestricted(box) then
-			pendingRestricted = true
-			return
-		end
-		holder.appliedPad = pad
-		securecallfunction(box.UpdateHeader, box)
+	if holder.padLeft ~= pad then
+		PadInsets(box)
 	end
 end
 
@@ -275,37 +284,14 @@ local function ReleaseBoxLook(box, holder)
 	SetNativeArtAlpha(box, 1)
 	SetBoxHeight(box, NATIVE_HEIGHT, NATIVE_HEADER_X)
 	box:SetHitRectInsets(0, 0, 0, 0)
-	if holder.appliedPad ~= nil then
-		holder.appliedPad = nil
-		if not IsRestricted(box) then
-			securecallfunction(box.UpdateHeader, box)
-		end
-	end
+	UnpadInsets(box, holder)
 end
-
-local RouteSelectedTab
-
-local RETRY_INTERVAL = 0.5
 
 local function CreateDriver()
 	local driver = CreateFrame("Frame")
-	local sinceRetry = 0
-	driver:SetScript("OnUpdate", function(_, elapsed)
+	driver:SetScript("OnUpdate", function()
 		for box, holder in pairs(managed) do
 			SyncLook(box, holder)
-		end
-		if pendingRestricted then
-			sinceRetry = sinceRetry + elapsed
-			if sinceRetry >= RETRY_INTERVAL then
-				sinceRetry = 0
-				if not IsRestricted() then
-					pendingRestricted = false
-					EditBox:Refresh()
-					if RouteSelectedTab then
-						RouteSelectedTab()
-					end
-				end
-			end
 		end
 	end)
 end
@@ -405,222 +391,15 @@ function EditBox:Refresh()
 	end
 end
 
-local pendingTab
-
-local function RouteIM(tab)
-	local box = tab and tab.frame and tab.frame.editBox
-	if not box or not IsIM() or not Enabled("imEnterRouting") then
-		return
-	end
-	local util = _G.ChatFrameUtil
-	if not util then
-		return
-	end
-	if util.GetActiveWindow() then
-		pendingTab = tab
-		return
-	end
-	pendingTab = nil
-	if util.GetLastActiveWindow() ~= box then
-		if IsRestricted(box) or IsRestricted() then
-			pendingRestricted = true
-			return
-		end
-		securecallfunction(util.SetLastActiveWindow, box)
-		if ns.Debug then
-			pcall(ns.Debug.Record, ns.Debug, "BullyChat RouteIM", box)
-		end
-	end
-end
-
-local function SelectedTab()
-	local layout = ns.Layout
-	local win = layout and layout:GetActiveWindow()
-	if not win then
-		return nil
-	end
-	for _, tab in ipairs(win.tabs or {}) do
-		if tab.id == win.selected then
-			return tab
-		end
-	end
-	return nil
-end
-
-function RouteSelectedTab()
-	local tab = SelectedTab()
-	if tab then
-		RouteIM(tab)
-	end
-end
-
-local guardPending = false
-
-local function GuardLastActive(box)
-	if guardPending or not IsIM() or not Enabled("imEnterRouting") then
-		return
-	end
-	local util = _G.ChatFrameUtil
-	if not util or util.GetActiveWindow() then
-		return
-	end
-	if IsRestricted() then
-		pendingRestricted = true
-		return
-	end
-	local tab = SelectedTab()
-	local wanted = tab and tab.frame and tab.frame.editBox
-	if not wanted or box == wanted then
-		return
-	end
-	guardPending = true
-	C_Timer.After(0, function()
-		guardPending = false
-		RouteSelectedTab()
-	end)
-end
-
-local function ApplyDefaultChatType(tab)
-	if not Enabled("tabChatType") or IsIM() then
-		return
-	end
-	local frame = tab and tab.frame
-	local box = ClassicBox()
-	local util = _G.ChatFrameUtil
-	if not frame or not box or not util or util.GetActiveWindow() then
-		return
-	end
-	if IsRestricted(box) then
-		return
-	end
-
-	local chatType, channelTarget, tellTarget
-	if frame.isTemporary then
-		local t = frame.chatType
-		if (t == "WHISPER" or t == "BN_WHISPER") and frame.chatTarget then
-			chatType = t
-			tellTarget = frame.chatTarget
-		end
-	elseif type(frame.GetDefaultChatTarget) == "function" then
-		chatType, channelTarget = securecallfunction(frame.GetDefaultChatTarget, frame)
-	end
-	if not chatType then
-		return
-	end
-
-	securecallfunction(box.SetChatType, box, chatType)
-	securecallfunction(box.SetStickyType, box, chatType)
-	if tellTarget then
-		securecallfunction(box.SetTellTarget, box, tellTarget)
-	else
-		securecallfunction(box.SetChannelTarget, box, channelTarget)
-	end
-	securecallfunction(box.UpdateHeader, box)
-	if ns.Debug then
-		pcall(ns.Debug.Record, ns.Debug, "BullyChat ApplyDefaultChatType " .. tostring(chatType), box)
-	end
-end
-
 function EditBox:InsertText(text)
 	if text == nil or issecretvalue(text) or type(text) ~= "string" or text == "" then
 		return false
 	end
 	local util = _G.ChatFrameUtil
-	if not util or IsRestricted() then
+	if not util or not util.InsertLink or IsRestricted() then
 		return false
 	end
-	if securecallfunction(util.InsertLink, text) then
-		return true
-	end
-	securecallfunction(util.OpenChat, text)
-	return true
-end
-
-local CHAT_LINK_TYPES = {
-	item = true, spell = true, enchant = true, talent = true, achievement = true, trade = true,
-	quest = true, currency = true, instancelock = true, battlepet = true,
-}
-
-local function Ask(frame, method, unknown)
-	if not frame or type(frame[method]) ~= "function" then
-		return false
-	end
-	local ok, value = pcall(frame[method], frame)
-	if not ok or issecretvalue(value) then
-		return unknown
-	end
-	return value and true or false
-end
-
-local function LinkTargetElsewhere()
-	if Ask(_G.MacroFrameText, "HasFocus", false) then
-		return "macro text focused"
-	end
-	local professions = _G.ProfessionsFrame
-	local search = professions and professions.CraftingPage and professions.CraftingPage.RecipeList
-		and professions.CraftingPage.RecipeList.SearchBox
-	if Ask(search, "HasFocus", false) then
-		return "profession search focused"
-	end
-	local communities = _G.CommunitiesFrame
-	if communities and Ask(communities.ChatEditBox, "HasFocus", false) then
-		return "communities chat focused"
-	end
-	if Ask(_G.AuctionHouseFrame, "IsVisible", false) then
-		return "auction house open"
-	end
-	return nil
-end
-
-function EditBox:LinkToChat(link, text, button)
-	if button ~= "LeftButton" or type(link) ~= "string" or type(text) ~= "string" then
-		return false, "not a left click"
-	end
-	if issecretvalue(link) or issecretvalue(text) then
-		return false, "secret link"
-	end
-	if not IsModifiedClick("CHATLINK") then
-		return false, "no chat link modifier (shift)"
-	end
-	local linkType = link:match("^([^:]+)")
-	if not linkType or not CHAT_LINK_TYPES[linkType] then
-		return false, "link type " .. tostring(linkType) .. " is left to Blizzard"
-	end
-	local util = _G.ChatFrameUtil
-	if not util or not util.OpenChat then
-		return false, "ChatFrameUtil.OpenChat missing"
-	end
-	local active = util.GetActiveWindow()
-	if active and Ask(active, "IsVisible", true) then
-		return false, "a chat box is open (" .. tostring(active.GetName and active:GetName()) .. "), Blizzard inserts"
-	end
-	local elsewhere = LinkTargetElsewhere()
-	if elsewhere then
-		return false, elsewhere .. ", Blizzard inserts there"
-	end
-	if IsRestricted() then
-		return false, "restricted content: chat cannot be opened from addon code"
-	end
-	local insert
-	if linkType == "item" and C_Item and C_Item.GetItemInfo then
-		local ok, _, itemLink = pcall(C_Item.GetItemInfo, text)
-		if ok and type(itemLink) == "string" and not issecretvalue(itemLink) then
-			insert = itemLink
-		end
-	end
-	if not insert and type(GetFixedLink) == "function" then
-		local ok, fixed = pcall(GetFixedLink, text)
-		if ok and type(fixed) == "string" and not issecretvalue(fixed) then
-			insert = fixed
-		end
-	end
-	insert = insert or text
-	securecallfunction(util.OpenChat, insert)
-	local opened = util.GetActiveWindow()
-	if opened then
-		return true, "opened " .. tostring(opened.GetName and opened:GetName()) .. " with the " .. linkType .. " link"
-	end
-	return true, "OpenChat ran but no chat box is active afterwards"
+	return securecallfunction(util.InsertLink, text) and true or false
 end
 
 function EditBox:Init()
@@ -634,12 +413,8 @@ function EditBox:Init()
 	end
 	self.initialised = true
 
-	layout:RegisterCallback("TabSelected", function(win, tab, fromUser)
+	layout:RegisterCallback("TabSelected", function()
 		EditBox:Refresh()
-		if fromUser then
-			ApplyDefaultChatType(tab)
-			RouteIM(tab)
-		end
 	end)
 	layout:RegisterCallback("WindowsChanged", function()
 		EditBox:Refresh()
@@ -668,19 +443,7 @@ function EditBox:Init()
 			hooksecurefunc(util, "SetLastActiveWindow", function(box)
 				if box then
 					Reapply(box)
-					GuardLastActive(box)
 				end
-			end)
-		end
-		if type(util.DeactivateChat) == "function" then
-			hooksecurefunc(util, "DeactivateChat", function()
-				C_Timer.After(0, function()
-					if pendingTab then
-						RouteIM(pendingTab)
-					else
-						GuardLastActive(util.GetLastActiveWindow())
-					end
-				end)
 			end)
 		end
 	end
@@ -690,18 +453,8 @@ function EditBox:Init()
 	events:SetScript("OnEvent", function(_, _, cvar)
 		if not issecretvalue(cvar) and cvar == "chatStyle" then
 			EditBox:Refresh()
-			RouteSelectedTab()
 		end
 	end)
 
 	self:Refresh()
-	RouteSelectedTab()
-	-- Login keeps moving the last active box for a few seconds (seen in game), so it is checked again.
-	for _, delay in ipairs({ 2, 6 }) do
-		C_Timer.After(delay, function()
-			if util and util.GetLastActiveWindow then
-				GuardLastActive(util.GetLastActiveWindow())
-			end
-		end)
-	end
 end

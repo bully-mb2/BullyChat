@@ -35,12 +35,10 @@ and the addon compartment:
 - **Enable BullyChat** (on): replace Blizzard's chat windows, after a `/reload`.
 - **Timestamps** (on): the time, 24-hour, in front of every line.
 - **Short channel names** (on): show `[4. Trade - City]` as `[4. Trade]`.
-- **Clickable web links** (on): click one to copy it, shift-click to put it in the chat input.
+- **Clickable web links** (on): click one to copy it, shift-click to put it in an open chat input.
 - **Link tooltips on hover** (on): items, spells, quests (Questie's too), appearances and more.
 - **Loot roll icons** (on): group loot lines as roll icon, roll, player and item.
 - **Hide pass lines** (off): hide who passed on an item. "Everyone passed" still shows.
-- **Tabs set the chat type** (on): selecting a Guild-only tab makes the input box talk in guild.
-- **Enter opens the selected tab's input** (on): for the Instant Messenger chat style.
 - **Lock all windows** (off): no moving, resizing, dragging tabs out or merging.
 
 Further sections on the same page:
