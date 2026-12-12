@@ -206,3 +206,27 @@ Test("an unknown command prints the usage", function()
 	Slash("bogus")
 	Eq(Printed(), {"BullyChat: usage: /bullychat [on|off|status|selftest|loot|sim <name>|config|profile|lock|unlock]"})
 end)
+
+Test("removals mirrored from a chat frame skip lines whose ids are secret", function()
+	Load()
+	Mirror()
+	local mirrored = {}
+	Addon().Source:RegisterCallback("MessagesRemoved", function(id, predicate)
+		table.insert(mirrored, {id = id, predicate = predicate})
+	end)
+	ChatFrame1:RemoveMessagesByPredicate(function(_, _, _, _, _, _, lineID)
+		if IsSecret(lineID) then
+			error("a secret line id reached Blizzard's predicate")
+		end
+		return lineID == 7
+	end)
+	ChatFrame1:Clear()
+	Is(#mirrored, 2)
+	local remove, clear = mirrored[1], mirrored[2]
+	Is(remove.id, 1)
+	Is(remove.predicate("text", 1, 1, 1, 1, 2, 7), true)
+	Is(remove.predicate("text", 1, 1, 1, 1, 2, 8), false)
+	Is(remove.predicate("text", 1, 1, 1, 1, 2, Secret()), false)
+	Is(remove.predicate("text", 1, 1, 1, Secret(), 2, 7), false)
+	Is(clear.predicate(Secret(), 1, 1, 1, Secret(), Secret(), Secret()), true)
+end)

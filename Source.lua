@@ -84,7 +84,15 @@ local function OnAddMessage(frame, text, r, g, b, chatTypeID, accessID, typeID)
 end
 
 local function OnRemoveMessages(frame, predicate)
-	Fire("MessagesRemoved", frame:GetID(), predicate)
+	if type(predicate) ~= "function" then
+		return
+	end
+	Fire("MessagesRemoved", frame:GetID(), function(text, r, g, b, chatTypeID, accessID, lineID, ...)
+		if issecretvalue(chatTypeID) or issecretvalue(accessID) or issecretvalue(lineID) then
+			return false
+		end
+		return predicate(text, r, g, b, chatTypeID, accessID, lineID, ...)
+	end)
 end
 
 local function MatchAll()
