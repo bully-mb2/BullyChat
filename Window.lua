@@ -496,6 +496,10 @@ local LINK_PLAYER_COMMUNITY = (LinkTypes and LinkTypes.PlayerCommunity) or "play
 local LINK_BNPLAYER = (LinkTypes and LinkTypes.BNPlayer) or "BNplayer"
 local LINK_BNPLAYER_COMMUNITY = (LinkTypes and LinkTypes.BNPlayerCommunity) or "BNplayerCommunity"
 local LINK_CHANNEL = (LinkTypes and LinkTypes.Channel) or "channel"
+local DISCORD_LINKS = {
+	[(LinkTypes and LinkTypes.DiscordUser) or "discorduser"] = true,
+	[(LinkTypes and LinkTypes.DiscordUserCommunity) or "discorduserCommunity"] = true,
+}
 
 local function OpenChannelMenu(pane, native, chatType, chatTarget)
 	local util = _G.ChatFrameUtil
@@ -534,11 +538,14 @@ function OpenLinkMenu(pane, link)
 	if type(link) ~= "string" or issecretvalue(link) or IsModifiedClick("CHATLINK") then
 		return false
 	end
+	local linkType, options = link:match("^([^:]+):?(.*)$")
+	if DISCORD_LINKS[linkType] then
+		return true
+	end
 	local native = pane.nativeFrame
 	if not native or type(UnitPopup_OpenMenu) ~= "function" then
 		return false
 	end
-	local linkType, options = link:match("^([^:]+):?(.*)$")
 	if linkType == LINK_PLAYER or linkType == LINK_PLAYER_COMMUNITY then
 		local name, lineID, chatType, communityClubID, communityStreamID, communityEpoch, communityPosition
 		if linkType == LINK_PLAYER_COMMUNITY then
