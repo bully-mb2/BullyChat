@@ -438,6 +438,10 @@ local function NewPane(win)
 		end
 		local linkFrame = self.nativeFrame or self
 		EventRegistry:TriggerEvent("ChatFrame.OnHyperlinkClick", linkFrame, link, text, button)
+		local editBox = ns.EditBox
+		if editBox and editBox.BlockLinkClick and editBox:BlockLinkClick(link, button) then
+			return
+		end
 		local debug = ns.Debug and ns.Debug:IsEnabled() and IsModifiedClick("CHATLINK") and ns.Debug or nil
 		local util = _G.ChatFrameUtil
 		SetItemRef(link, text, button, linkFrame)

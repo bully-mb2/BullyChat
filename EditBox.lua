@@ -402,6 +402,27 @@ function EditBox:InsertText(text)
 	return securecallfunction(util.InsertLink, text) and true or false
 end
 
+local CHAT_OPENING_LINKS = {
+	player = true,
+	playerCommunity = true,
+	playerGM = true,
+	BNplayer = true,
+	BNplayerCommunity = true,
+	channel = true,
+}
+
+function EditBox:BlockLinkClick(link, button)
+	if type(link) ~= "string" or issecretvalue(link) or button == "RightButton" or IsModifiedClick("CHATLINK") then
+		return false
+	end
+	local linkType = link:match("^[^:]+")
+	if not CHAT_OPENING_LINKS[linkType] or not IsRestricted() then
+		return false
+	end
+	ns.Print("the game has locked the chat input, so clicking a name or channel can't open it. Press Enter to type instead.")
+	return true
+end
+
 function EditBox:Init()
 	local layout = ns.Layout
 	if not layout then
