@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: BullyChat
 ## Notes: Multi-window chat that mirrors Blizzard's chat frames with the native look.
-## Version: 1.0.0
+## Version: 1.0.1
 ## Category: Bully
 ## SavedVariables: BullyChatDB
 ## SavedVariablesPerCharacter: BullyChatCharDB, BullyChatHistoryDB
